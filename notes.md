@@ -375,35 +375,48 @@ exports.createPost = async (req, res) => {
 
 ## Chapter 7: Authentication & Authorization (Module 05 — AuthN, AuthZ & JWT)
 
-### 7.1 AuthN vs. AuthZ (The Golden Distinction)
-| Concept | Question It Answers | Analogy | HTTP Status |
-| :--- | :--- | :--- | :---: |
-| **Authentication (AuthN)** | *"Who are you?"* | Showing your ID card at the airport | **`401 Unauthorized`** |
-| **Authorization (AuthZ)** | *"What are you allowed to do?"* | Your boarding pass (Student vs. Admin) | **`403 Forbidden`** |
+### 7.1 What are Authentication & Authorization?
+Think of boarding an airplane:
+- **Authentication (AuthN) — *"Who are you?"***
+  - Proving your identity (like showing your Passport / ID at security).
+  - In backend: verifying email + password on `/login` or verifying a JWT token.
+  - If it fails ➔ **`401 Unauthorized`** (we don't know who you are).
+- **Authorization (AuthZ) — *"What are you allowed to do?"***
+  - Checking your permissions/role *after* we know who you are (like your boarding pass saying Economy vs. Pilot cockpit).
+  - In backend: checking `role === "Admin"` or `role === "Student"`.
+  - If it fails ➔ **`403 Forbidden`** (we know who you are, but you don't have permission).
 
-> **Rule**: Always **Authenticate** (`auth` middleware) *before* you **Authorize** (`isStudent` / `isAdmin`).
+> **Golden Rule**: You **always** Authenticate *before* you Authorize.
 
 ---
 
-### 7.2 Password Security (`bcrypt`)
-Never store plain-text passwords in MongoDB.
-- **Encryption** = Two-way (reversible with a key). ❌ *Bad for passwords.*
-- **Hashing** = One-way fingerprint (irreversible). ✅ *Use this.*
-- **Salting** = Random characters added before hashing so identical passwords produce different hashes.
+### 7.2 What is Hashing & Why `bcrypt`?
+If a hacker leaks your database, they should **never** be able to read anyone's password.
+
+- **What is Encryption?** Two-way scrambling using a key. You can decrypt it back to the original text. ❌ *Dangerous for passwords — if the key leaks, all passwords leak.*
+- **What is Hashing?** A **one-way** mathematical fingerprint (e.g., `"abcd1234"` ➔ `"$2b$10$k9X..."`). You **cannot** reverse a hash back into `"abcd1234"`. ✅ *Safe for passwords.*
+- **What is Salting?** Adding random characters to a password *before* hashing it. That way, even if two users both pick `"123456"`, their hashes in MongoDB look completely different (protects against precomputed Rainbow Table attacks).
+- **What does `10` mean in `bcrypt.hash(password, 10)`?** It is the **cost factor (salt rounds)** — `bcrypt` runs $2^{10}$ (1,024) mixing rounds, making brute-force guessing slow for attackers while taking milliseconds for real users.
 
 ```text
-Signup:  password ──► bcrypt.hash(password, 10)        ──► "$2b$10$..." (Saved in DB)
-Login:   input    ──► bcrypt.compare(input, user.password) ──► true / false
+Signup:  "abcd1234" ──► bcrypt.hash(password, 10)          ──► "$2b$10$..." (Saved in DB)
+Login:   "abcd1234" ──► bcrypt.compare(input, dbHash)      ──► true / false
 ```
-*(10 = salt rounds / cost factor.)*
 
 ---
 
-### 7.3 JWT (JSON Web Token) — Stateless Auth
-A JWT is a digitally signed token (`Header.Payload.Signature`) proving identity across stateless HTTP requests:
-1. **Header**: Algorithm (`HS256`) & type (`JWT`).
-2. **Payload**: User claims (`email`, `id`, `role`). *Base64 encoded, NOT encrypted — never store passwords here!*
-3. **Signature**: `HMACSHA256(Header + Payload, JWT_SECRET)` — detects tampering.
+### 7.3 What is a JWT (JSON Web Token) & Why Do We Need It?
+**The Problem:** HTTP is **stateless** — the server has zero memory of your previous request. Even if you logged in 5 seconds ago, the next request to `/admin` looks like a complete stranger unless you prove your identity again.
+
+**The Solution (JWT):** On `/login`, the server gives you a digitally signed **"VIP wristband"** called a **JWT**. On future requests, you show that wristband instead of sending your email and password every single time.
+
+A JWT is just 3 Base64 strings joined by dots (`Header.Payload.Signature`):
+1. **Header**: Metadata — which signing algorithm is used (e.g., `HS256`) and token type (`JWT`).
+2. **Payload**: The actual data (*claims*) inside the token, e.g. `{ email, id, role }`.
+   - ⚠️ *Important:* Payload is **Base64-encoded, NOT encrypted!** Anyone who has the token can decode and read it, so **never put passwords or secrets inside the payload**.
+3. **Signature**: `HMACSHA256(Header + Payload, JWT_SECRET)`
+   - Only your server knows `JWT_SECRET`.
+   - If a user edits the payload (e.g., changes `"Student"` to `"Admin"`), the signature no longer matches `JWT_SECRET`, and `jwt.verify()` immediately rejects it!
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -417,32 +430,43 @@ A JWT is a digitally signed token (`Header.Payload.Signature`) proving identity 
 
 ---
 
-### 7.4 Middleware & RBAC Flow (`routes/user.js` + `middlewares/auth.js`)
+### 7.4 What is a Cookie (`httpOnly`) & `cookie-parser`?
+Once `/login` creates a JWT, how does the client store and send it back?
+1. **Cookies (`res.cookie(...)`)**: A small piece of data the server asks the browser/Postman to store and **automatically attach** to future requests.
+   - **`httpOnly: true`**: Tells the browser *"JavaScript (`document.cookie`) cannot read or steal this cookie"* — protects users from **XSS (Cross-Site Scripting)** attacks.
+   - **Why `cookie-parser`?** Just like `express.json()` parses raw JSON into `req.body`, `cookie-parser` parses the raw `Cookie` header into a clean JavaScript object **`req.cookies`**.
+2. **Authorization Header (`Bearer <token>`)**: Sending the token manually in HTTP headers (`Authorization: Bearer eyJ...`) — standard for mobile apps, SPAs, and APIs.
+3. **Request Body (`req.body.token`)**: Sending the token inside JSON (handy when learning/testing in Postman).
+
+---
+
+### 7.5 What is Middleware? (`auth`, `isStudent`, `isAdmin`)
+**Middleware** is a checkpoint function that runs **between** a request arriving at Express and the final route controller executing.
+
+Every middleware receives **`(req, res, next)`**:
+- **`req`**: The incoming request (we can attach data to it, like `req.user = decode`, so the *next* middleware/route can read `req.user.role`!).
+- **`res`**: Used to stop the request early and send an error (`401` / `403`) if a check fails.
+- **`next()`**: The "green light" function — passes control to the next middleware or route handler in the chain. Without calling `next()`, the request hangs forever.
+
 ```text
-Protected Request (e.g., GET /api/v1/admin)
+GET /api/v1/admin
        │
        ▼
- [1] cookieParser() & express.json() (index.js)
-       │  Populates req.cookies and req.body
+ [1] cookieParser() & express.json()    ──► Parses cookies -> req.cookies, JSON -> req.body
+       │
        ▼
- [2] auth (req, res, next)
-       │  1. Extract token (Cookie / Body / Authorization: Bearer <token>)
-       │  2. jwt.verify(token, JWT_SECRET) -> decode
-       │  3. req.user = decode
-       │  4. next()
+ [2] auth(req, res, next)               ──► Reads token -> jwt.verify() -> sets req.user -> next()
+       │  (Fails? -> 401 Unauthorized)
        ▼
- [3] isAdmin / isStudent (req, res, next)
-       │  Checks req.user.role === "Admin" (or "Student")
-       │  If mismatch ──► 401/403
-       │  If match    ──► next()
+ [3] isAdmin(req, res, next)            ──► Checks req.user.role === "Admin" -> next()
+       │  (Fails? -> 403 Forbidden / 401)
        ▼
- [4] Route Handler
-       └─► Sends protected 200 OK JSON response
+ [4] Route Handler                      ──► Sends 200 OK protected response
 ```
 
 ---
 
-### 7.5 Module 05 API Endpoints Matrix
+### 7.6 Module 05 API Endpoints Matrix
 | Method | Endpoint | Middlewares | Purpose |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/signup` | None | Hash password (`bcrypt`) & register user |
