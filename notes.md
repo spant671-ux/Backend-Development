@@ -10,8 +10,9 @@
 3. [Chapter 3: Database & Mongoose Fundamentals](#chapter-3-database--mongoose-fundamentals)
 4. [Chapter 4: MVC Architecture & The Request Lifecycle](#chapter-4-mvc-architecture--the-request-lifecycle)
 5. [Chapter 5: Full CRUD Masterclass (Todo API)](#chapter-5-full-crud-masterclass-todo-api)
-6. [Chapter 6: Relationships in MongoDB (Blog App Intro)](#chapter-6-relationships-in-mongodb-blog-app-intro)
-7. [Chapter 7: Top 10 Backend Interview Traps & Gotchas](#chapter-7-top-10-backend-interview-traps--gotchas)
+6. [Chapter 6: Relationships in MongoDB (Module 03 — Blog App)](#chapter-6-relationships-in-mongodb-module-03--blog-app)
+7. [Chapter 7: Authentication & Authorization (Module 05 — AuthN, AuthZ & JWT)](#chapter-7-authentication--authorization-module-05--authn-authz--jwt)
+8. [Chapter 8: Top Backend Interview Traps & Gotchas](#chapter-8-top-backend-interview-traps--gotchas)
 
 ---
 
@@ -372,7 +373,87 @@ exports.createPost = async (req, res) => {
 
 ---
 
-## Chapter 7: Top 10 Backend Interview Traps & Gotchas
+## Chapter 7: Authentication & Authorization (Module 05 — AuthN, AuthZ & JWT)
+
+### 7.1 AuthN vs. AuthZ (The Golden Distinction)
+| Concept | Question It Answers | Analogy | HTTP Status |
+| :--- | :--- | :--- | :---: |
+| **Authentication (AuthN)** | *"Who are you?"* | Showing your ID card at the airport | **`401 Unauthorized`** |
+| **Authorization (AuthZ)** | *"What are you allowed to do?"* | Your boarding pass (Student vs. Admin) | **`403 Forbidden`** |
+
+> **Rule**: Always **Authenticate** (`auth` middleware) *before* you **Authorize** (`isStudent` / `isAdmin`).
+
+---
+
+### 7.2 Password Security (`bcrypt`)
+Never store plain-text passwords in MongoDB.
+- **Encryption** = Two-way (reversible with a key). ❌ *Bad for passwords.*
+- **Hashing** = One-way fingerprint (irreversible). ✅ *Use this.*
+- **Salting** = Random characters added before hashing so identical passwords produce different hashes.
+
+```text
+Signup:  password ──► bcrypt.hash(password, 10)        ──► "$2b$10$..." (Saved in DB)
+Login:   input    ──► bcrypt.compare(input, user.password) ──► true / false
+```
+*(10 = salt rounds / cost factor.)*
+
+---
+
+### 7.3 JWT (JSON Web Token) — Stateless Auth
+A JWT is a digitally signed token (`Header.Payload.Signature`) proving identity across stateless HTTP requests:
+1. **Header**: Algorithm (`HS256`) & type (`JWT`).
+2. **Payload**: User claims (`email`, `id`, `role`). *Base64 encoded, NOT encrypted — never store passwords here!*
+3. **Signature**: `HMACSHA256(Header + Payload, JWT_SECRET)` — detects tampering.
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│                          JWT & COOKIE FORMULA                           │
+├────────┬────────────────────────────────────────────────────────────────┤
+│ Sign   │ jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "2h" }) │
+│ Verify │ const decode = jwt.verify(token, process.env.JWT_SECRET)       │
+│ Cookie │ res.cookie("name", token, { expires: ..., httpOnly: true })    │
+└────────┴────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+### 7.4 Middleware & RBAC Flow (`routes/user.js` + `middlewares/auth.js`)
+```text
+Protected Request (e.g., GET /api/v1/admin)
+       │
+       ▼
+ [1] cookieParser() & express.json() (index.js)
+       │  Populates req.cookies and req.body
+       ▼
+ [2] auth (req, res, next)
+       │  1. Extract token (Cookie / Body / Authorization: Bearer <token>)
+       │  2. jwt.verify(token, JWT_SECRET) -> decode
+       │  3. req.user = decode
+       │  4. next()
+       ▼
+ [3] isAdmin / isStudent (req, res, next)
+       │  Checks req.user.role === "Admin" (or "Student")
+       │  If mismatch ──► 401/403
+       │  If match    ──► next()
+       ▼
+ [4] Route Handler
+       └─► Sends protected 200 OK JSON response
+```
+
+---
+
+### 7.5 Module 05 API Endpoints Matrix
+| Method | Endpoint | Middlewares | Purpose |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/signup` | None | Hash password (`bcrypt`) & register user |
+| `POST` | `/api/v1/login` | None | Verify password, sign JWT, set `httpOnly` cookie |
+| `GET` | `/api/v1/test` | `auth` | Any logged-in user (AuthN only) |
+| `GET` | `/api/v1/student` | `auth`, `isStudent` | Students only (AuthN + AuthZ) |
+| `GET` | `/api/v1/admin` | `auth`, `isAdmin` | Admins only (AuthN + AuthZ) |
+
+---
+
+## Chapter 8: Top Backend Interview Traps & Gotchas
 
 Write these in red ink in your notebook:
 
@@ -414,3 +495,11 @@ Write these in red ink in your notebook:
 
 12. **Mongoose `CastError` on Invalid `ObjectId`**:
     - An `ObjectId` must be a valid 24-character hexadecimal string (`0-9`, `a-f`). Passing a random string throws an immediate unhandled exception if not caught in `try/catch`.
+
+13. **Mongoose `.toObject()` Before Mutating Result**:
+    - `User.findOne()` returns a Mongoose Document, not a plain JS object. Attaching extra fields like `user.token = token` won't serialize into JSON unless you call `user = user.toObject()` first.
+
+14. **Middleware Parameters `(req, res, next)` & Optional Chaining**:
+    - Forgetting `next` in `(req, res, next)` throws `ReferenceError: next is not defined`.
+    - On `GET` requests without a body or `Authorization` header, use optional chaining (`req.cookies?.token || req.body?.token || req.header("Authorization")?.replace("Bearer ", "")`) so `undefined` doesn't crash the `auth` middleware.
+    - Make sure your cookie name in `res.cookie("...", token)` matches what you read in `req.cookies`.

@@ -50,6 +50,19 @@ Backend Development/
     ├── index.js
     ├── package.json
     └── package-lock.json
+├── 04/                          # Module 04: Dummy MERN App (Frontend + Backend)
+│   ├── backend/
+│   └── frontend/
+└── 05/                          # Module 05: Authentication & Authorization (JWT, bcrypt, Cookies, RBAC)
+    ├── config/database.js
+    ├── controllers/Auth.js
+    ├── middlewares/auth.js
+    ├── models/User.js
+    ├── routes/user.js
+    ├── .env
+    ├── index.js
+    ├── package.json
+    └── package-lock.json
 ```
 
 ---
@@ -83,6 +96,8 @@ All theoretical foundations, networking mechanisms, protocol lifecycle rules, co
 | **01** | [`01`](./01) | Node.js, Express 5, Body-Parser, Mongoose, MongoDB | Express server, REST endpoints & MongoDB database connection | `express()`, `app.listen()`, `GET /`, `POST /api/cars`, `bodyParser.json()`, `req.body`, Postman testing, `mongoose.connect()`, `127.0.0.1` IPv4 loopback resolution | ✅ Completed |
 | **02** | [`02`](./02) | Node.js, Express, Mongoose, MongoDB, Dotenv | Complete Todo CRUD API with full MVC architecture & MongoDB integration | `express.Router()`, Mongoose Schema/Model validation, async Controllers, `Todo.create()`, `find()`, `findById()`, `findByIdAndUpdate()`, `findByIdAndDelete()`, `req.params`, Postman verification | ✅ Completed |
 | **03** | [`03`](./03) | Node.js, Express, Mongoose, MongoDB, Dotenv | Blog App with relational document references, Likes & Comments | Schema references (`ObjectId`, `ref`), `$push` (liking/commenting), `$pull` (unliking), `.populate()` query hydration, `findOneAndDelete()` | ✅ Completed |
+| **04** | [`04`](./04) | React, Tailwind CSS, Express, Mongoose, CORS | Dummy MERN full-stack starter app | Connecting React (`axios`) to Express API with `cors` | 🛠️ Practice |
+| **05** | [`05`](./05) | Node.js, Express 5, Mongoose, bcrypt, JWT, cookie-parser | Authentication & Authorization API with Role-Based Access Control | Password hashing (`bcrypt`), `jwt.sign`/`jwt.verify`, `httpOnly` cookies, `cookie-parser`, `auth` / `isStudent` / `isAdmin` middlewares | ✅ Completed |
 
 ---
 
