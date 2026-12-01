@@ -4,7 +4,7 @@ require("dotenv").config();
 
 exports.connect = () => {
     mongoose.connect(process.env.MONGODB_URL)
-    .then(console.log("DB Connection Successful"))
+    .then(() => console.log("DB CONNECTED SUCCESSFULLY"))
     .catch((error) => {
         console.log("DB CONNECTION ISSUES");
         console.error(error);
