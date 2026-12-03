@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const nodemailer = require("nodemailer");
+const nodemailer = require("../config/nodemailer");
 
 const fileSchema = new mongoose.Schema({
     name: {
@@ -20,13 +20,12 @@ const fileSchema = new mongoose.Schema({
 //post middleware
 fileSchema.post("save", async function(doc){
     try{
-        //transporter
-        let transporter = nodemailer.transporter({
-            host: process.env.MAIL_HOST,
-            auth: {
-                user: process.env.MAIL_USER,
-                pass: process.env.MAIL_PASS
-            }
+        //send mail
+        let info = await nodemailer.sendMail({
+            from: `Wow Code`,
+            to: doc.email,
+            subject: "New file uploaded on Cloudinary",
+            html: `<h2>Hello, Whats up!</h2> <p>File Uploaded</p>`
         });
     }
     catch(error){
