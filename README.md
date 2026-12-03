@@ -63,6 +63,18 @@ Backend Development/
     ├── index.js
     ├── package.json
     └── package-lock.json
+└── 06/                          # Module 06: File Upload (Local, Cloudinary, Video, Compression & Nodemailer)
+    ├── config/
+    │   ├── cloudinary.js
+    │   ├── database.js
+    │   └── nodemailer.js
+    ├── controllers/fileUpload.js
+    ├── models/File.js
+    ├── routes/FileUpload.js
+    ├── .env
+    ├── index.js
+    ├── package.json
+    └── package-lock.json
 ```
 
 ---
@@ -98,6 +110,7 @@ All theoretical foundations, networking mechanisms, protocol lifecycle rules, co
 | **03** | [`03`](./03) | Node.js, Express, Mongoose, MongoDB, Dotenv | Blog App with relational document references, Likes & Comments | Schema references (`ObjectId`, `ref`), `$push` (liking/commenting), `$pull` (unliking), `.populate()` query hydration, `findOneAndDelete()` | ✅ Completed |
 | **04** | [`04`](./04) | React, Tailwind CSS, Express, Mongoose, CORS | Dummy MERN full-stack starter app | Connecting React (`axios`) to Express API with `cors` | 🛠️ Practice |
 | **05** | [`05`](./05) | Node.js, Express 5, Mongoose, bcrypt, JWT, cookie-parser | Authentication & Authorization API with Role-Based Access Control | Password hashing (`bcrypt`), `jwt.sign`/`jwt.verify`, `httpOnly` cookies, `cookie-parser`, `auth` / `isStudent` / `isAdmin` middlewares | ✅ Completed |
+| **06** | [`06`](./06) | Node.js, Express 5, Mongoose, express-fileupload, Cloudinary, Nodemailer | File upload service with local storage, cloud media & automated email alerts | `express-fileupload` (`useTempFiles`), Cloudinary (`v2`, `resource_type: "auto"`, `quality`), Mongoose `.post("save")` hook, Nodemailer `createTransport` | ✅ Completed |
 
 ---
 

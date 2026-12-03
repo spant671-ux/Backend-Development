@@ -12,7 +12,8 @@
 5. [Chapter 5: Full CRUD Masterclass (Todo API)](#chapter-5-full-crud-masterclass-todo-api)
 6. [Chapter 6: Relationships in MongoDB (Module 03 — Blog App)](#chapter-6-relationships-in-mongodb-module-03--blog-app)
 7. [Chapter 7: Authentication & Authorization (Module 05 — AuthN, AuthZ & JWT)](#chapter-7-authentication--authorization-module-05--authn-authz--jwt)
-8. [Chapter 8: Top Backend Interview Traps & Gotchas](#chapter-8-top-backend-interview-traps--gotchas)
+8. [Chapter 8: File Uploads, Cloudinary & Email Hooks (Module 06)](#chapter-8-file-uploads-cloudinary--email-hooks-module-06)
+9. [Chapter 9: Top Backend Interview Traps & Gotchas](#chapter-9-top-backend-interview-traps--gotchas)
 
 ---
 
@@ -477,7 +478,54 @@ GET /api/v1/admin
 
 ---
 
-## Chapter 8: Top Backend Interview Traps & Gotchas
+## Chapter 8: File Uploads, Cloudinary & Email Hooks (Module 06)
+
+### 8.1 What is `express-fileupload`? (Local vs. Cloud)
+`express.json()` only understands JSON text — it cannot read images or videos sent via `multipart/form-data`.
+**`express-fileupload`** parses uploaded files and puts them inside **`req.files`** (e.g. `req.files.imageFile`).
+
+- **Local Upload (`file.mv(path)`)**: Moves the uploaded file into a folder on your own server (`__dirname + "/files/..."`).
+- **Cloud Upload (Cloudinary)**: We don't want to fill up our backend server's hard drive! Instead, we store media on **Cloudinary** and save only the returned **`secure_url`** string in MongoDB.
+- **Why `useTempFiles: true`?** By default, `express-fileupload` keeps files in RAM. Setting `app.use(fileUpload({ useTempFiles: true, tempFileDir: "/tmp/" }))` writes a temporary file to disk so **`file.tempFilePath`** exists for Cloudinary to upload.
+
+---
+
+### 8.2 Cloudinary Upload, Video Support & Compression
+```text
+Postman (form-data) ──► req.files ──► Validate Extension ──► cloudinary.uploader.upload(tempFilePath, options)
+                                                                       │
+                                                                       ▼
+                                                            Returns response.secure_url ──► Save in MongoDB (File.create)
+```
+
+| Feature | Cloudinary Option | Why? |
+| :--- | :--- | :--- |
+| **Folder organization** | `{ folder: "FileUploadApp" }` | Keeps uploads grouped inside one Cloudinary folder |
+| **Videos / any file** | `options.resource_type = "auto"` | Cloudinary defaults to `"image"` — `"auto"` lets `.mp4`/`.mov` succeed |
+| **Image compression** | `options.quality = 30` | Reduces file size before storing in `imageSizeReducer` |
+
+---
+
+### 8.3 What is a Mongoose `post` Hook & Nodemailer?
+- **Mongoose Middleware (Hooks)**: Functions that run automatically **before** (`pre`) or **after** (`post`) a database action like `"save"`.
+- **`fileSchema.post("save", async function(doc) { ... })`**: Every time `File.create(...)` finishes saving a new record in MongoDB, Mongoose automatically triggers this hook and passes the saved **`doc`** (`doc.email`, `doc.imageUrl`).
+- **Nodemailer**: Sends automated emails from Node.js via an SMTP server (e.g., `smtp.gmail.com` + Gmail App Password):
+  1. **Configure once (`config/nodemailer.js`)**: `nodemailer.createTransport({ host, auth: { user, pass } })`
+  2. **Send in hook (`models/File.js`)**: `await transporter.sendMail({ from, to: doc.email, subject, html })`
+
+---
+
+### 8.4 Module 06 API Endpoints Matrix
+| Method | Endpoint (`/api/v1/upload/...`) | `form-data` File Key | Purpose |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/localfileupload` | `file` | Save file directly to local `/files/` folder |
+| `POST` | `/imageupload` | `imageFile` | Upload `jpg`/`jpeg`/`png` to Cloudinary + save URL + email |
+| `POST` | `/videoupload` | `videoFile` | Upload `mp4`/`mov` (`resource_type: "auto"`) + save URL + email |
+| `POST` | `/imagesizereducer` | `imageFile` | Upload compressed image (`quality: 30`) + save URL + email |
+
+---
+
+## Chapter 9: Top Backend Interview Traps & Gotchas
 
 Write these in red ink in your notebook:
 
@@ -527,3 +575,8 @@ Write these in red ink in your notebook:
     - Forgetting `next` in `(req, res, next)` throws `ReferenceError: next is not defined`.
     - On `GET` requests without a body or `Authorization` header, use optional chaining (`req.cookies?.token || req.body?.token || req.header("Authorization")?.replace("Bearer ", "")`) so `undefined` doesn't crash the `auth` middleware.
     - Make sure your cookie name in `res.cookie("...", token)` matches what you read in `req.cookies`.
+
+15. **Cloudinary & File Upload Gotchas (`useTempFiles`, `.v2`, `resource_type`)**:
+    - Missing `{ useTempFiles: true }` in `fileUpload(...)` leaves `file.tempFilePath` as `undefined`.
+    - Missing `options.resource_type = "auto"` makes Cloudinary reject video uploads (`"Invalid image file"`).
+    - Always import `require("cloudinary").v2`, use `nodemailer.createTransport(...)` (not `transporter`), and export with `module.exports = transporter`.
