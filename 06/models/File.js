@@ -25,7 +25,7 @@ fileSchema.post("save", async function(doc){
             from: `Wow Code`,
             to: doc.email,
             subject: "New file uploaded on Cloudinary",
-            html: `<h2>Hello, Whats up!</h2> <p>File Uploaded</p>`
+            html: `<h2>Hello, Whats up!</h2> <p>File Uploaded</p> View here: <a href="${doc.imageUrl}">Link</a>`
         });
     }
     catch(error){
