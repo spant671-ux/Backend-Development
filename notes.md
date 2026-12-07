@@ -13,7 +13,8 @@
 6. [Chapter 6: Relationships in MongoDB (Module 03 — Blog App)](#chapter-6-relationships-in-mongodb-module-03--blog-app)
 7. [Chapter 7: Authentication & Authorization (Module 05 — AuthN, AuthZ & JWT)](#chapter-7-authentication--authorization-module-05--authn-authz--jwt)
 8. [Chapter 8: File Uploads, Cloudinary & Email Hooks (Module 06)](#chapter-8-file-uploads-cloudinary--email-hooks-module-06)
-9. [Chapter 9: Top Backend Interview Traps & Gotchas](#chapter-9-top-backend-interview-traps--gotchas)
+9. [Chapter 9: Auth Flows, Nested Relations & CRUD Patterns](#chapter-9-auth-flows-nested-relations--crud-patterns)
+10. [Chapter 10: Top Backend Interview Traps & Gotchas](#chapter-10-top-backend-interview-traps--gotchas)
 
 ---
 
@@ -525,7 +526,86 @@ Postman (form-data) ──► req.files ──► Validate Extension ──► c
 
 ---
 
-## Chapter 9: Top Backend Interview Traps & Gotchas
+## Chapter 9: Auth Flows, Nested Relations & CRUD Patterns
+
+### 9.1 OTP Verification, TTL Indexes & `pre("save")` Hooks
+```text
+Signup Request ──► Generate 6-digit OTP ──► OTP.create() ──► pre("save") sends email ──► Saved in DB (5m TTL)
+                                                                                                 │
+User submits OTP ◄───────────────────────────────────────────────────────────────────────────────┘
+        │
+        ▼
+OTP.find({ email }).sort({ createdAt: -1 }).limit(1) ──► Match? ──► Create User
+```
+- **TTL Index (`expires`)**: Setting `expires: 5 * 60` (in seconds) on a `Date` field tells MongoDB to automatically delete the document after 5 minutes — no manual cron job needed.
+- **`pre("save")` vs `post("save")`**:
+  - `pre("save")` runs **before** the document is written to MongoDB. If sending the verification email fails and throws an error, the OTP is **not** saved.
+  - `post("save")` runs **after** the document is already saved (good for non-blocking notifications).
+- **Latest OTP Query**: Always fetch the newest OTP when multiple requests happen:
+  ```javascript
+  const recentOtp = await OTP.find({ email }).sort({ createdAt: -1 }).limit(1);
+  ```
+- **`otp-generator`**: Generates numeric codes cleanly:
+  ```javascript
+  otpGenerator.generate(6, { upperCaseAlphabets: false, lowerCaseAlphabets: false, specialChars: false });
+  ```
+
+---
+
+### 9.2 Password Reset Flow (`crypto.randomUUID()` & Token Expiry)
+```text
+1. POST /reset-password-token (email)
+   └─► Generate token = crypto.randomUUID()
+   └─► Save token + resetPasswordExpires (Date.now() + 5 * 60 * 1000) on User
+   └─► Email frontend link: https://app.com/update-password/<token>
+
+2. POST /reset-password (token, password, confirmPassword)
+   └─► Find User by token
+   └─► Check userDetails.resetPasswordExpires > Date.now()
+   └─► Hash new password (bcrypt) & update User
+```
+- **Why `crypto.randomUUID()`?** Built into Node.js (no extra package), cryptographically strong, and URL-safe for one-time reset links.
+- **Why store `resetPasswordExpires` in ms?** `Date.now() + 5 * 60 * 1000` makes expiry checks a simple timestamp comparison: `if (user.resetPasswordExpires < Date.now()) { /* expired */ }`.
+
+---
+
+### 9.3 Nested `.populate()` (Deep Relations)
+When a document references an array of documents that themselves reference another collection (e.g. `Course` ➔ `Section` ➔ `SubSection`), chain a nested `populate`:
+```javascript
+const course = await Course.findById(courseId)
+  .populate({
+    path: "courseContent",
+    populate: {
+      path: "subSection",
+    },
+  })
+  .exec();
+```
+- Without nested `populate`, `courseContent` returns full `Section` objects, while `subSection` inside each section stays as raw `ObjectId`s.
+
+---
+
+### 9.4 Partial Updates (`!== undefined`) & `doc.save()`
+When an update endpoint receives optional fields (e.g., updating only `title` without sending `description` or a new video):
+```javascript
+if (title !== undefined) subSection.title = title;
+if (description !== undefined) subSection.description = description;
+await subSection.save();
+```
+- **Why `!== undefined`?** Prevents `if (title)` from accidentally skipping empty strings (`""`) or `0`, and ensures omitted fields aren't overwritten with `undefined`.
+
+---
+
+### 9.5 Cascading Deletes Across Linked Collections
+In MongoDB, deleting a parent document does **not** automatically delete documents that reference it or are referenced by it.
+- Example: Deleting a `User` must also clean up:
+  1. Their linked `Profile` document (`await Profile.findByIdAndDelete(user.additionalDetails)`).
+  2. Their enrollment references inside `Course.studentsEnrolled` (`$pull`).
+  3. The `User` document itself (`await User.findByIdAndDelete(id)`).
+
+---
+
+## Chapter 10: Top Backend Interview Traps & Gotchas
 
 Write these in red ink in your notebook:
 
